@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pomodoro · Aviso cada 30 min</title>
+<link rel="icon" href="data:image/svg+xml,&lt;svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'&gt;&lt;text y='.9em' font-size='90'&gt;🍅&lt;/text&gt;&lt;/svg&gt;">
+<style>
+  :root{
+    --bg:#0b0d12; --panel:#161a22; --line:#242a36;
+    --text:#e8ecf4; --muted:#8590a6; --accent:#4ade80;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; display:flex; align-items:center; justify-content:center;
+    padding:24px;
+    background: radial-gradient(1200px 600px at 50% -10%, #1b2230 0%, #0b0d12 60%);
+    color:var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    -webkit-font-smoothing:antialiased;
+    user-select:none;
+  }
+  .card{
+    width:100%; max-width:520px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:22px;
+    padding:30px 28px 22px;
+    box-shadow:0 30px 80px rgba(0,0,0,.55);
+    transition:border-color .3s, box-shadow .3s;
+  }
+  .card.flash{
+    border-color:var(--accent);
+    box-shadow:0 0 0 4px rgba(74,222,128,.18), 0 30px 80px rgba(0,0,0,.55);
+  }
+  h1{
+    margin:0 0 22px; text-align:center;
+    font-size:12px; font-weight:600; letter-spacing:.22em;
+    text-transform:uppercase; color:var(--muted);
+  }
+  .clock{
+    text-align:center;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: clamp(46px, 13vw, 72px);
+    font-weight:600; letter-spacing:.02em;
+    font-variant-numeric: tabular-nums; line-height:1;
+  }
+  .status{
+    text-align:center; margin-top:14px;
+    font-size:12px; letter-spacing:.16em; text-transform:uppercase;
+    color:var(--muted); transition:color .3s; line-height:1.5;
+  }
+  .status.on{ color:var(--accent); }
+  .bar{
+    margin:22px 0 20px; height:6px; border-radius:99px;
+    background:#1e2430; overflow:hidden;
+  }
+  .bar > i{
+    display:block; height:100%; width:0%;
+    border-radius:99px;
+    background:linear-gradient(90deg,#22c55e,#4ade80);
+    transition:width .25s linear;
+  }
+  .rows{ display:grid; }
+  .row{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:10px 0; border-bottom:1px solid var(--line); font-size:14px;
+  }
+  .row:last-child{ border-bottom:0; }
+  .row span{ color:var(--muted); }
+  .row b{
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums; font-weight:600;
+  }
+  .config{
+    display:grid; grid-template-columns:1fr; gap:14px; margin-top:20px;
+  }
+  label{
+    display:flex; flex-direction:column; gap:6px;
+    font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted);
+  }
+  .lbl{
+    display:flex; justify-content:space-between; align-items:baseline;
+  }
+  .lbl b{
+    color:var(--accent); font-weight:600;
+    font-variant-numeric: tabular-nums;
+  }
+  select{
+    background:#0f131a; border:1px solid var(--line); border-radius:10px;
+    color:var(--text); padding:10px 12px; outline:none;
+    font-size:15px; font-family:inherit;
+    text-transform:none; letter-spacing:normal;
+    cursor:pointer;
+  }
+  select:focus{ border-color:var(--accent); }
+  input[type=range]{
+    -webkit-appearance:none; appearance:none;
+    width:100%; height:6px; border-radius:99px;
+    background:#1e2430; outline:none; cursor:pointer;
+    margin-top:4px;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; appearance:none;
+    width:16px; height:16px; border-radius:50%;
+    background:var(--accent); cursor:pointer;
+    border:2px solid #0b0d12;
+    box-shadow:0 0 0 1px var(--accent);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:16px; height:16px; border-radius:50%;
+    background:var(--accent); cursor:pointer;
+    border:2px solid #0b0d12;
+    box-shadow:0 0 0 1px var(--accent);
+  }
+  .actions{
+    display:grid; grid-template-columns:1fr; gap:12px; margin-top:16px;
+  }
+  button{
+    cursor:pointer; border:1px solid var(--line); background:#131922;
+    color:var(--text); border-radius:12px; padding:12px;
+    font-size:13px; font-weight:600; letter-spacing:.06em;
+    transition:background .15s, border-color .15s, transform .05s;
+  }
+  button:hover{ background:#1a212c; border-color:#33405a; }
+  button:active{ transform:scale(.985); }
+  .hint{
+    margin:16px 0 0; font-size:11px; line-height:1.6;
+    color:#6b7488; text-align:center;
+  }
+</style>
+</head>
+<body>
+
+<div class="card" id="card">
+  <h1>Pomodoro · Aviso cada 30 min</h1>
+
+  <div class="clock" id="clock">--:--:--</div>
+  <div class="status" id="status">Cargando…</div>
+
+  <div class="bar"><i id="bar"></i></div>
+
+  <div class="rows">
+    <div class="row"><span>Próximo aviso</span><b id="next">--:--</b></div>
+    <div class="row"><span>Faltan</span><b id="countdown">--:--:--</b></div>
+    <div class="row"><span>Último aviso</span><b id="last">—</b></div>
+  </div>
+
+  <div class="config">
+    <label>
+      <span class="lbl">Sonido</span>
+      <select id="sound">
+        <option value="digital">Digital</option>
+        <option value="campanilla">Campanilla</option>
+        <option value="alarma">Alarma</option>
+        <option value="marimba">Marimba</option>
+        <option value="gong">Gong</option>
+      </select>
+    </label>
+    <label>
+      <span class="lbl">Volumen <b id="volVal">70%</b></span>
+      <input type="range" id="volume" min="0" max="100" value="70">
+    </label>
+  </div>
+
+  <div class="actions">
+    <button id="test">Probar sonido</button>
+  </div>
+
+  <p class="hint">Haz clic en cualquier parte de la página para habilitar el audio del navegador.</p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ================== CONFIGURACIÓN FIJA ============= */
+  var STEP_MIN = 30;                       // aviso cada 30 minutos
+  var STEP_MS  = STEP_MIN * 60 * 1000;
+  var START_MIN = 8 * 60;                  // 08:00 (incluido)
+  var END_MIN   = 17 * 60 + 30;            // 17:30 (incluido)
+
+  /* ================== REFERENCIAS ==================== */
+  var el = {
+    card:      document.getElementById('card'),
+    clock:     document.getElementById('clock'),
+    status:    document.getElementById('status'),
+    bar:       document.getElementById('bar'),
+    next:      document.getElementById('next'),
+    countdown: document.getElementById('countdown'),
+    last:      document.getElementById('last'),
+    sound:     document.getElementById('sound'),
+    volume:    document.getElementById('volume'),
+    volVal:    document.getElementById('volVal'),
+    test:      document.getElementById('test')
+  };
+
+  /* ================== ESTADO ========================= */
+  var nextTime      = null;      // Date del próximo aviso
+  var lastBeep      = null;      // Date del último aviso
+  var masterVolume  = 0.70;      // 0.0 .. 1.0
+  var currentSound  = 'digital';
+  var flashTimer    = null;
+
+  /* ================== UTILIDADES ===================== */
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function fmtHM(d)  { return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function fmtHMS(d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+
+  function fmtDur(ms) {
+    if (ms < 0) ms = 0;
+    var s = Math.floor(ms / 1000);
+    var h = Math.floor(s / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    var sec = s % 60;
+    return pad(h) + ':' + pad(m) + ':' + pad(sec);
+  }
+
+  /* ================== HORARIO ======================== */
+
+  // Todos los avisos de un día: 08:00, 08:30, ... hasta 17:30 (incluido).
+  function beepsOfDay(date) {
+    var base = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
+    var out = [];
+    for (var m = START_MIN; m <= END_MIN; m += STEP_MIN) {
+      out.push(new Date(base.getTime() + m * 60000));
+    }
+    return out;
+  }
+
+  // Primer aviso estrictamente posterior a "from".
+  function nextBeep(from) {
+    var today = beepsOfDay(from);
+    for (var i = 0; i < today.length; i++) {
+      if (today[i].getTime() > from.getTime()) return today[i];
+    }
+    var tomorrow = new Date(from.getTime());
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    var list = beepsOfDay(tomorrow);
+    return list.length ? list[0] : null;
+  }
+
+  /* ================== AUDIO (Web Audio API) ========== */
+  var audioCtx = null;
+
+  function getCtx() {
+    if (!audioCtx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+
+  function tone(ctx, freq, start, dur, vol, type) {
+    if (!ctx) return;
+    var v = vol * masterVolume;
+    if (v <= 0.0001) return;
+    var osc = ctx.createOscillator();
+    var g   = ctx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq, start);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(v, start + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + dur + 0.05);
+  }
+
+  /* ---------- 5 SONIDOS DIFERENTES ---------- */
+  var SOUNDS = {
+    campanilla: function (ctx, t) {
+      tone(ctx, 659.25,  t,        0.45, 0.30, 'sine');
+      tone(ctx, 880.00,  t + 0.22, 0.45, 0.30, 'sine');
+      tone(ctx, 1108.73, t + 0.44, 0.80, 0.32, 'sine');
+    },
+    digital: function (ctx, t) {
+      for (var i = 0; i < 4; i++) {
+        tone(ctx, 1760, t + i * 0.14, 0.09, 0.28, 'square');
+      }
+    },
+    alarma: function (ctx, t) {
+      for (var i = 0; i < 4; i++) {
+        tone(ctx, i % 2 ? 800 : 1000, t + i * 0.16, 0.12, 0.24, 'sawtooth');
+      }
+    },
+    marimba: function (ctx, t) {
+      tone(ctx, 523.25, t,        0.30, 0.30, 'triangle');
+      tone(ctx, 659.25, t + 0.13, 0.30, 0.30, 'triangle');
+      tone(ctx, 783.99, t + 0.26, 0.45, 0.32, 'triangle');
+    },
+    gong: function (ctx, t) {
+      tone(ctx, 196.00, t, 1.2, 0.32, 'sine');
+      tone(ctx, 261.63, t, 1.0, 0.24, 'sine');
+      tone(ctx, 329.63, t, 0.8, 0.20, 'sine');
+    }
+  };
+
+  function playChime() {
+    var ctx = getCtx();
+    if (!ctx) return;
+    var fn = SOUNDS[currentSound] || SOUNDS.digital;
+    fn(ctx, ctx.currentTime + 0.05);
+  }
+
+  /* ================== DISPARO DEL AVISO ============== */
+  function fire() {
+    el.card.classList.add('flash');
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(function () {
+      el.card.classList.remove('flash');
+    }, 1400);
+
+    playChime();
+
+    if (navigator.vibrate) {
+      try { navigator.vibrate([200, 100, 200]); } catch (e) {}
+    }
+  }
+
+  /* ================== BUCLE PRINCIPAL ================ */
+  function tick() {
+    var now = new Date();
+
+    if (nextTime && now.getTime() >= nextTime.getTime()) {
+      lastBeep = nextTime;
+      fire();
+      nextTime = nextBeep(new Date(now.getTime() + 1));
+    }
+
+    render(now);
+  }
+
+  /* ================== PINTADO ======================== */
+  function render(now) {
+    el.clock.textContent = fmtHMS(now);
+    el.last.textContent  = lastBeep ? fmtHMS(lastBeep) : '—';
+
+    if (!nextTime) {
+      el.status.textContent = '⚠ Sin avisos programados';
+      el.status.classList.remove('on');
+      el.next.textContent = '--:--';
+      el.countdown.textContent = '--:--:--';
+      el.bar.style.width = '0%';
+      return;
+    }
+
+    var remaining = nextTime.getTime() - now.getTime();
+
+    var dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    var nowMin   = (now.getTime() - dayStart.getTime()) / 60000;
+    var active   = (nowMin >= START_MIN && nowMin <= END_MIN);
+
+    var pct = 0;
+    if (active) {
+      var elapsed = STEP_MS - remaining;
+      pct = Math.max(0, Math.min(100, (elapsed / STEP_MS) * 100));
+    }
+    el.bar.style.width = pct.toFixed(2) + '%';
+
+    if (active) {
+      el.status.textContent = '● Activo';
+      el.status.classList.add('on');
+    } else {
+      el.status.textContent = '○ En pausa · fuera de horario';
+      el.status.classList.remove('on');
+    }
+
+    var sameDay = nextTime.getDate() === now.getDate() &&
+                  nextTime.getMonth() === now.getMonth();
+    el.next.textContent = (sameDay ? '' : 'mañana ') + fmtHM(nextTime);
+    el.countdown.textContent = fmtDur(remaining);
+  }
+
+  /* ================== SONIDO Y VOLUMEN =============== */
+  el.sound.addEventListener('change', function () {
+    currentSound = el.sound.value;
+    playChime();
+  });
+
+  el.volume.addEventListener('input', function () {
+    masterVolume = el.volume.value / 100;
+    el.volVal.textContent = el.volume.value + '%';
+  });
+
+  /* ================== BOTÓN PROBAR =================== */
+  el.test.addEventListener('click', function () {
+    getCtx();
+    playChime();
+  });
+
+  /* ================== DESBLOQUEO DE AUDIO ============ */
+  function unlock() { getCtx(); }
+  document.addEventListener('pointerdown', unlock, { once: true });
+  document.addEventListener('keydown', unlock, { once: true });
+
+  /* ================== ARRANQUE ======================= */
+  nextTime = nextBeep(new Date());
+  render(new Date());
+  setInterval(tick, 200);
+
+})();
+</script>
+</body>
+</html>
